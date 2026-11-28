@@ -13,13 +13,14 @@ export default async function handler(request: any, response: any) {
     const profile = profileSnapshot.data();
     if (!profileSnapshot.exists || profile?.active !== true || profile?.role !== 'driver') return json(response, 403, { error: 'Only an active driver can save course progress.' });
 
-    const { courseId, completedLessons, signedName, acknowledged } = request.body || {};
+    const { courseId, completedLessons, signedName, acknowledged, videoCompleted } = request.body || {};
     const course = academyCourses.find(item => item.id === courseId);
     const lessonCount = courseId === 'drivers-hours' ? tachographCourse.lessons.length : course?.lessons.length || 0;
     if (!course || !Array.isArray(completedLessons) || completedLessons.length > lessonCount || completedLessons.some((item: unknown) => !Number.isInteger(item) || (item as number) < 0 || (item as number) >= lessonCount)) {
       return json(response, 400, { error: 'The course progress could not be validated.' });
     }
     const uniqueLessons = [...new Set(completedLessons as number[])].sort((a, b) => a - b);
+    if (courseId === 'ctg-tt0004-distracted-driving' && uniqueLessons.includes(0) && videoCompleted !== true) return json(response, 400, { error: 'Watch the required video in full before completing the first section.' });
     if (uniqueLessons.some((lesson, index) => lesson !== index)) return json(response, 400, { error: 'Complete course sections in order.' });
     const [assignment, priorRecord] = await Promise.all([
       adminDb.collection('assignments').where('driverUid', '==', decoded.uid).get(),
@@ -40,6 +41,7 @@ export default async function handler(request: any, response: any) {
         signedName: typeof signedName === 'string' ? signedName.trim().slice(0, 120) : '',
         acknowledged: acknowledged === true,
         acknowledgedAt: acknowledged === true ? FieldValue.serverTimestamp() : null,
+        videoCompleted: videoCompleted === true || existing.videoCompleted === true,
       } : {}),
       ...(existing.status === 'completed' ? {} : { updatedAt: FieldValue.serverTimestamp() }),
     }, { merge: true });
