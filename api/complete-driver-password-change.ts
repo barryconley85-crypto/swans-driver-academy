@@ -1,4 +1,4 @@
-import { adminAuth, adminDb, bearerToken, json } from '../server/firebase-admin';
+import { adminAuth, adminDb, bearerToken, json } from '../server/firebase-admin.js';
 
 export default async function handler(request: any, response: any) {
   if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed.' });
