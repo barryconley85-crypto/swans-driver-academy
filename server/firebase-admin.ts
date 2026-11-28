@@ -30,7 +30,7 @@ export async function requireManager(request: { headers: Record<string, string |
   const profile = await adminDb.collection('users').doc(decoded.uid).get();
   const data = profile.data();
   if (!profile.exists || data?.active !== true || !['admin', 'manager'].includes(data?.role)) {
-    throw new Error('Your account is not authorized to reset driver passwords.');
+    throw new Error('Your account is not authorized to manage driver accounts.');
   }
   return decoded;
 }
@@ -38,3 +38,4 @@ export async function requireManager(request: { headers: Record<string, string |
 export function json(response: { status: (code: number) => { json: (body: unknown) => unknown } }, status: number, body: Record<string, unknown>) {
   return response.status(status).json(body);
 }
+

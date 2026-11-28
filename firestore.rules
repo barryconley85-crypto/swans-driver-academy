@@ -1,23 +1,100 @@
 rules_version = '2';
 service cloud.firestore {
- match /databases/{database}/documents {
-  function signedIn(){return request.auth!=null;}
-  function profile(){return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;}
-  function activeUser(){return signedIn()&&profile().active==true;}
-  function manager(){return activeUser()&&profile().role in ['admin','manager','assessor'];}
-  function validDriverLink(uid,id,username){return uid is string&&exists(/databases/$(database)/documents/users/$(uid))&&get(/databases/$(database)/documents/users/$(uid)).data.role=='driver'&&get(/databases/$(database)/documents/users/$(uid)).data.active==true&&get(/databases/$(database)/documents/users/$(uid)).data.driverId==id&&get(/databases/$(database)/documents/users/$(uid)).data.username==username;}
-  match /users/{uid}{
-   allow read:if signedIn()&&(request.auth.uid==uid||manager());
-   allow create:if false;
-   allow update:if (signedIn()&&request.auth.uid==uid&&!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','active','depot','mustChangePassword','driverId','username']))||(signedIn()&&request.auth.uid==uid&&resource.data.mustChangePassword==true&&request.resource.data.mustChangePassword==false&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword','passwordChangedAt']));
-   allow delete:if manager();
+  match /databases/{database}/documents {
+    // Data model: users/{authUid} stores role, active status, username, driverId and depot.
+    // drivers/{driverId} stores the staff register entry and optional linked authUid.
+    // assignments/{id} stores one driver/course allocation.
+    // trainingRecords/{authUid_courseId} stores private lesson progress and final results.
+    // practicalAssessments/{id}, certificates/{id}, and auditLog/{id} are retained records.
+
+    function signedIn() { return request.auth != null; }
+    function activeUser() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+    function manager() {
+      return activeUser()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'manager', 'assessor'];
+    }
+    function activeDriver() {
+      return activeUser() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'driver';
+    }
+    function validDriverProfile(uid, id, username) {
+      return uid is string
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'driver'
+        && get(/databases/$(database)/documents/users/$(uid)).data.active == true
+        && get(/databases/$(database)/documents/users/$(uid)).data.driverId == id
+        && get(/databases/$(database)/documents/users/$(uid)).data.username == username;
+    }
+    function validDriverRecord(data) {
+      return data.keys().hasAll(['name', 'username', 'depot', 'active'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.username is string && data.username.matches('^[a-z0-9]{2,32}$')
+        && data.depot is string && data.depot in ['Swans', 'Travelmaster', 'Unassigned']
+        && data.active is bool
+        && (!('points' in data) || data.points is number)
+        && (!('authUid' in data) || data.authUid is string);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || manager());
+      // Only the trusted server provisions profiles and changes active/role fields.
+      allow create, delete: if false;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'passwordChangedAt'])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active
+        && request.resource.data.driverId == resource.data.driverId
+        && request.resource.data.username == resource.data.username
+        || signedIn() && request.auth.uid == uid
+        && resource.data.mustChangePassword == true
+        && request.resource.data.mustChangePassword == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword', 'passwordChangedAt']);
+    }
+
+    match /drivers/{id} {
+      allow read: if manager();
+      allow create: if manager() && validDriverRecord(request.resource.data)
+        && (!('authUid' in request.resource.data) || validDriverProfile(request.resource.data.authUid, id, request.resource.data.username));
+      allow update: if manager() && validDriverRecord(request.resource.data)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['authUid'])
+          || validDriverProfile(request.resource.data.authUid, id, request.resource.data.username));
+      allow delete: if false;
+    }
+
+    match /assignments/{id} {
+      allow read: if manager() || activeDriver() && resource.data.driverUid == request.auth.uid;
+      allow create, update, delete: if manager();
+    }
+
+    match /trainingRecords/{id} {
+      allow read: if manager() || activeDriver() && resource.data.driverUid == request.auth.uid;
+      // The Vercel server verifies driver identity, assignment, course answers and pass mark.
+      // Direct client writes are blocked so a browser cannot invent a completed result.
+      allow create, update: if manager();
+      allow delete: if false;
+    }
+
+    match /practicalAssessments/{id} {
+      allow read: if manager() || activeDriver() && resource.data.driverUid == request.auth.uid;
+      allow create, update: if manager();
+      allow delete: if false;
+    }
+
+    match /certificates/{id} {
+      allow read: if manager() || activeDriver() && resource.data.driverUid == request.auth.uid;
+      allow create, update: if manager();
+      allow delete: if false;
+    }
+
+    match /auditLog/{id} {
+      allow read: if manager();
+      allow create: if manager();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
   }
-  match /drivers/{id}{allow read:if manager();allow create:if manager()&&(!('authUid' in request.resource.data)||validDriverLink(request.resource.data.authUid,id,request.resource.data.username));allow update:if manager()&&(!request.resource.data.diff(resource.data).affectedKeys().hasAny(['authUid'])||validDriverLink(request.resource.data.authUid,id,request.resource.data.username));allow delete:if false;}
-  match /assignments/{id}{allow read:if manager()||(activeUser()&&resource.data.driverUid==request.auth.uid);allow create,update,delete:if manager();}
-  match /trainingRecords/{id}{allow read:if manager()||(activeUser()&&resource.data.driverUid==request.auth.uid);allow create,update:if manager()||(activeUser()&&request.resource.data.driverUid==request.auth.uid&&request.resource.data.status in ['in_progress','submitted','completed']&&(request.resource.data.status!='completed'||(request.resource.data.score is number&&request.resource.data.score>=80&&request.resource.data.signedName is string&&request.resource.data.signedName.size()>1&&(request.resource.data.courseId!='ctg-tt0004-distracted-driving'||request.resource.data.acknowledged==true))));allow delete:if false;}
-  match /practicalAssessments/{id}{allow read:if manager()||(activeUser()&&resource.data.driverUid==request.auth.uid);allow create,update:if manager();allow delete:if false;}
-  match /certificates/{id}{allow read:if manager()||(activeUser()&&resource.data.driverUid==request.auth.uid);allow write:if manager();}
-  match /auditLog/{id}{allow read,create:if manager();allow update,delete:if false;}
-  match /{document=**}{allow read,write:if false;}
- }
 }
+
