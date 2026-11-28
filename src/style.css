@@ -442,3 +442,7 @@ body:has(.academy-standalone-page) .welcome{display:none!important}
 .academy-required-video-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
 .academy-video-fullscreen{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 @media(max-width:640px){.academy-required-video{width:100%;max-width:100%}.academy-required-video-screen{border-radius:8px}.academy-required-video-actions{gap:8px}.academy-required-video-actions .btn{min-height:42px;font-size:12px;padding:10px 12px}}
+
+.assigned-training-status.passed{display:inline-flex;align-items:center;background:#e4f5ec;color:#176b43;border:1px solid #b8e3cb;font-weight:800;letter-spacing:.08em}
+.assigned-training-result{display:flex;flex-direction:column;gap:4px;margin:9px 0 0;color:#176b43;font-size:14px}
+.assigned-training-result span{color:#71818a;font-size:12px}
