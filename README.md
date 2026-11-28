@@ -14,7 +14,9 @@ Use only the dedicated `swans-driver-academy` Firebase project. Keep public sign
 
 Create the first manager in Firebase Authentication, then create `users/{uid}` in Firestore with `{ name, email, role: "admin", depot, active: true }`. For each driver, first import the driver register in the back office. In Firebase Console → Authentication → Users, manually add an Email/Password user using the driver's generated username as the email local part and `@drivers.academy.swansapps.co.uk` as the domain. Then create `users/{uid}` in Firestore (using the new Auth UID as the document ID) with `{ name, email, username, driverId, depot, role: "driver", active: true, mustChangePassword: true }`; use the exact driver's register ID and generated username. Set a temporary password and share it securely with that driver. At first sign-in, the driver must choose a new password. Once both records exist, the manager can select **Link existing login** in the driver register. Firestore rules only permit linking an account when its existing profile is an active driver profile with the same driver ID and username.
 
-To reset a driver's password, use Firebase Console → Authentication → Users → select the user → Reset password, then share the reset instructions directly. The manager back office does not set or reveal passwords.
+The manager **Driver logins** screen can set a temporary password for an active, linked driver. The app's Vercel server route verifies the manager's Firebase sign-in and active `admin`/`manager` Firestore profile, then verifies that the target Auth account, active driver profile, driver register record, UID, and generated username email all match. It forces a password change at the driver's next sign-in, revokes existing refresh tokens, and attempts a password-reset audit entry without recording the password. Assessors do not have password-reset permission. Temporary passwords are shown once, so pass them to the driver privately.
+
+This remains compatible with Firebase Spark because it uses a Vercel server function rather than Firebase Cloud Functions. Before enabling the button in production, configure Vercel's `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON` as an encrypted server-only environment secret for the dedicated `swans-driver-academy` project. The service account needs Firebase Authentication Admin and read-only Firestore access to verify manager, driver, and linked account profiles. Never use a `VITE_` prefix for this credential. Add the secret in Vercel and redeploy; no Firebase rules change is needed. Until the server secret is installed, the screen will show a setup error and managers should reset passwords through Firebase Console.
 
 ## Included
 - Six original course modules and their lesson content
@@ -22,6 +24,7 @@ To reset a driver's password, use Firebase Console → Authentication → Users 
 - Local preview progress when Firebase is not configured
 - Firebase email/password sign-in
 - Manager workflow to link pre-provisioned driver accounts, allocate training and review progress
+- Manager workflow to reset active linked drivers' passwords through a secured Vercel API
 - Firestore rules that block client-created user profiles and validate driver-account links
 
 ## Before operational use
