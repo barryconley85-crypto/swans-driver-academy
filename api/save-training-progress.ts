@@ -29,23 +29,25 @@ export default async function handler(request: any, response: any) {
     if (!assignment.docs.some(item => item.data().courseId === courseId) && priorRecord.data()?.status !== 'completed') return json(response, 403, { error: 'This course is not assigned to your account.' });
     const recordRef = adminDb.collection('trainingRecords').doc(`${decoded.uid}_${courseId}`);
     const existing = priorRecord.data() || {};
+    const currentVersion = course.version || '1.0';
+    const sameVersion = (existing.courseVersion || '1.0') === currentVersion;
     await recordRef.set({
       driverUid: decoded.uid,
       driverName: profile.name || decoded.name || decoded.email || 'Driver',
       courseId,
       courseTitle: courseId === 'drivers-hours' ? tachographCourse.title : course.title,
-      courseVersion: '1.0',
+      courseVersion: currentVersion,
       completedLessons: uniqueLessons,
-      status: existing.status === 'completed' ? 'completed' : 'in_progress',
+      status: sameVersion && existing.status === 'completed' ? 'completed' : 'in_progress',
       ...(courseId === 'ctg-tt0004-distracted-driving' ? {
         signedName: typeof signedName === 'string' ? signedName.trim().slice(0, 120) : '',
         acknowledged: acknowledged === true,
         acknowledgedAt: acknowledged === true ? FieldValue.serverTimestamp() : null,
         videoCompleted: videoCompleted === true || existing.videoCompleted === true,
       } : {}),
-      ...(existing.status === 'completed' ? {} : { updatedAt: FieldValue.serverTimestamp() }),
+      ...(sameVersion && existing.status === 'completed' ? {} : { updatedAt: FieldValue.serverTimestamp() }),
     }, { merge: true });
-    return json(response, 200, { ok: true, completedLessons: uniqueLessons, completed: existing.status === 'completed' });
+    return json(response, 200, { ok: true, completedLessons: uniqueLessons, completed: sameVersion && existing.status === 'completed' });
   } catch {
     return json(response, 500, { error: 'Could not save course progress. Please retry.' });
   }
