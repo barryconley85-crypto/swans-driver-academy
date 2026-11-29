@@ -33,6 +33,7 @@ export default async function handler(request: any, response: any) {
       ok: true,
       record: {
         completedLessons: Array.isArray(record?.completedLessons) ? record.completedLessons : [],
+        courseVersion: typeof record?.courseVersion === 'string' ? record.courseVersion : '1.0',
         status: record?.status || 'in_progress',
         score: typeof record?.score === 'number' ? record.score : null,
         completedAt: iso(record?.completedAt),
