@@ -52,7 +52,7 @@ export const academyCourses:AcademyCourse[]=[
 export const depots=["Manchester","Carrington","Cheltenham"];
 export const reminderOffsets=[30,14,7,1];
 
-export type AcademyKnowledgeCheck={question:string;options:string[];best:number;feedback:string};
+export type AcademyKnowledgeCheck={question:string;options:string[];best:number;feedback:string;critical?:boolean};
 export const academyKnowledgeChecks:Record<string,AcademyKnowledgeCheck>={
 "professional-standards":{question:"A passenger asks you for another passenger's contact details. What should you do?",options:["Share them if the passenger seems genuine","Politely refuse and explain that personal details cannot be shared","Show them the booking list","Ask another passenger"],best:1,feedback:"Protect personal information. Only share it through an authorised process."},
 "vehicle-safety":{question:"Which statement best describes a proper walkaround?",options:["Complete the app without leaving the cab","Physically inspect the vehicle systematically and record what you actually find","Only check items that failed yesterday","Ask another driver if the vehicle is safe"],best:1,feedback:"The app supports the check, it never replaces the physical inspection."},
