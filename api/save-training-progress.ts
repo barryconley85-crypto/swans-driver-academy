@@ -31,7 +31,10 @@ export default async function handler(request: any, response: any) {
     const existing = priorRecord.data() || {};
     const currentVersion = course.version || '1.0';
     const sameVersion = (existing.courseVersion || '1.0') === currentVersion;
+    const previousVersionHistory = Array.isArray(existing.previousVersions) ? existing.previousVersions : [];
+    const archivePreviousPass = existing.status === 'completed' && !sameVersion;
     await recordRef.set({
+      ...(archivePreviousPass ? { previousVersions: [...previousVersionHistory, { courseVersion: existing.courseVersion || '1.0', score: existing.score ?? null, totalQuestions: existing.totalQuestions ?? null, correctAnswers: existing.correctAnswers ?? null, completedAt: existing.completedAt || null, submittedAt: existing.submittedAt || null }] } : {}),
       driverUid: decoded.uid,
       driverName: profile.name || decoded.name || decoded.email || 'Driver',
       courseId,
