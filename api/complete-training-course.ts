@@ -26,7 +26,10 @@ export default async function handler(request: any, response: any) {
       recordRef.get(),
     ]);
     if (!assignment.docs.some(item => item.data().courseId === courseId) && record.data()?.status !== 'completed') return json(response, 403, { error: 'This course is not assigned to your account.' });
-    if (record.data()?.status === 'completed') return json(response, 200, { ok: true, alreadyCompleted: true });
+    const existingRecord = record.data() || {};
+    const currentVersion = course.version || '1.0';
+    const sameVersionAlreadyCompleted = existingRecord.status === 'completed' && (existingRecord.courseVersion || '1.0') === currentVersion;
+    if (sameVersionAlreadyCompleted) return json(response, 200, { ok: true, alreadyCompleted: true });
 
     if (isTt0004) {
       const submittedQuestions = answers.map((answer: any) => answer?.question);
@@ -50,12 +53,15 @@ export default async function handler(request: any, response: any) {
     const lessonCount = isTachograph ? tachographCourse.lessons.length : course.lessons.length;
     const lessonsDone = record.data()?.completedLessons;
     if (!Array.isArray(lessonsDone) || Array.from({ length: lessonCount }, (_, index) => index).some(index => !lessonsDone.includes(index))) return json(response, 400, { error: 'Complete every learning section before submitting the assessment.' });
+    const previousVersionHistory = Array.isArray(existingRecord.previousVersions) ? existingRecord.previousVersions : [];
+    const archivePreviousPass = existingRecord.status === 'completed' && (existingRecord.courseVersion || '1.0') !== currentVersion;
     await recordRef.set({
+      ...(archivePreviousPass ? { previousVersions: [...previousVersionHistory, { courseVersion: existingRecord.courseVersion || '1.0', score: existingRecord.score ?? null, totalQuestions: existingRecord.totalQuestions ?? null, correctAnswers: existingRecord.correctAnswers ?? null, completedAt: existingRecord.completedAt || null, submittedAt: existingRecord.submittedAt || null }] } : {}),
       driverUid: decoded.uid,
       driverName: profile.name || decoded.name || decoded.email || 'Driver',
       courseId,
       courseTitle: isTachograph ? tachographCourse.title : course.title,
-      courseVersion: '1.0',
+      courseVersion: currentVersion,
       status: 'completed',
       score,
       totalQuestions: answers.length,
